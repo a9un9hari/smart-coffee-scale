@@ -360,6 +360,46 @@ HX711 entry above). Cosmetic today since nothing currently branches on
 a non-grinding-related `error_code`, but worth fixing before the app
 surfaces this field to the user as a real error indicator.
 
+## 2026-11-01: Predictive grind stop (shared with the LaMardjono espresso machine)
+
+Commit `f84032e`. Built for `esp32-c3-devkitc-02`, **not yet tested on the grinder**.
+
+**What changed**
+- New `include/weight_flow.h`: `WeightFlow` keeps the readings of the last 1 s (max 16 points)
+  and returns the flow in g/s as the least-squares slope through them (0 until 250 ms of data,
+  never negative). Copied unchanged in logic from the LaMardjono machine firmware
+  (`firmware/src/functional/weight_flow.h` in the `lamardjono-gaggia` project), where it is
+  covered by native unit tests; keep both copies in step.
+- `StateMachine` (`include/state_machine.h`, `src/state_machine.cpp`): new members `_flow` and
+  `_flow_last_ms`. `_flow.reset()` when a fresh grind session starts (cup detected or BLE Start,
+  not for top-up pulses). In `STATE_GRINDING` (main grind only) the delivered weight is added
+  once per `HX711_READ_INTERVAL_MS`, and the grind now stops when
+  `delivered + flow * GRIND_STOP_PREDICT_S >= effective_target`
+  (before: `delivered >= effective_target`). `effective_target` is unchanged
+  (target - learned overshoot, floored at `OVERSHOOT_MIN_TARGET_FRACTION`).
+- `include/config.h`: `GRIND_STOP_PREDICT_S 0.5f`; `0` restores the old threshold stop exactly.
+
+**Why**
+- The learned overshoot is in grams, but the grams that land after the stop scale with the
+  grind rate (coast + Timemore Dot lag). A faster or slower grind than the learned ones
+  (other beans, other dose) over- or undershoots until the learning catches up. The prediction
+  covers the rate-dependent part right away; the learning keeps the rest.
+- Why a 1 s slope: Timemore Dot frames arrive in bursts (the value stalls, then jumps). On the
+  machine, a two-point difference over ~100 ms read up to ~2x the real flow and stopped a shot
+  3-4 g early (16.4 g of 20 g). The slope smooths the bursts.
+
+**What to expect / check on the grinder**
+- The overshoot offsets learned so far were trained without the prediction, so the first
+  grinds per cup profile may end a little short; the top-up pulse (`TOPUP_*`) fills them and
+  the integral learning (`OVERSHOOT_EMA_ALPHA`) moves the offset back over a few grinds.
+  The offset may go negative (down to `OVERSHOOT_CLAMP_MIN_G`), which is fine.
+- Watch `[OVERSHOOT]` serial lines: `actual_overshoot` should settle near 0 again.
+- If grinds keep ending short or long, tune `GRIND_STOP_PREDICT_S` (0.3-0.7) or set 0.
+
+**Shared the other way:** the machine's drip learning (`drip_learn.h` there) took this
+project's rules: the integral update (not an EMA of the residual), the settle wait for the Dot
+lag (>= 2 s), a negative offset limit, the 50 % target floor and skipping aborted runs.
+
 ## Android app (Phase B - not started yet)
 
 Plan file (still on disk, worth reading in full before starting Phase B):
