@@ -5,6 +5,7 @@
 #include "config.h"
 #include "data_types.h"
 #include "motor.h"
+#include "weight_flow.h"
 
 enum StateMachineEvent {
     EVT_CUP_DETECTED,      // GRINDER mode: weight settled matching the active cup profile
@@ -63,6 +64,11 @@ private:
     float _session_start_weight_g = 0.0f;
 
     float _stop_offset_g = 0.0f;
+
+    // Delivered-weight flow for the predictive stop (GRIND_STOP_PREDICT_S),
+    // fed once per HX711_READ_INTERVAL_MS while a main grind runs.
+    WeightFlow _flow;
+    uint32_t _flow_last_ms = 0;
 
     bool _pulse_active = false;
     bool _pulse_active_last = false;

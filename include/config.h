@@ -99,6 +99,15 @@
 // against a corrupted/runaway learned value making GRINDING stop almost
 // instantly.
 #define OVERSHOOT_MIN_TARGET_FRACTION 0.5f
+// Predictive stop: GRINDING also ends when delivered + flow * this reaches the
+// (offset-corrected) target, flow = 1 s least-squares slope (weight_flow.h), so
+// a faster or slower grind than usual stops at the right weight without first
+// re-learning the gram offset. Same idea as the LaMardjono machine's
+// stop-on-weight (0.5 s there). 0 = off (stop when the weight crosses the
+// threshold, as before). Introduced 2026-11-01: the learned offsets were
+// trained without it, so the first grinds per profile may end short and get a
+// top-up pulse until the learning settles again.
+#define GRIND_STOP_PREDICT_S      0.5f
 
 // Top-up pulses: if a grind settles (OVERSHOOT_SETTLE_MS after stop) still
 // more than TOPUP_THRESHOLD_G short of target, run the motor for

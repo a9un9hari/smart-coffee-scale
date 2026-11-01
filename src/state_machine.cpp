@@ -87,6 +87,7 @@ void StateMachine::handleGrinderEvent(StateMachineEvent event) {
             if (event == EVT_CUP_DETECTED || event == EVT_BLE_START) {
                 _session_start_weight_g = _status->current_weight_g;
                 _pulse_active = false; // a fresh session, not a top-up
+                _flow.reset();
                 transitionTo(STATE_GRINDING);
             }
             break;
@@ -177,7 +178,12 @@ void StateMachine::update() {
             if (effective_target < min_target) {
                 effective_target = min_target; // safety floor against a runaway learned correction
             }
-            if (_status->current_weight_g - _session_start_weight_g >= effective_target) {
+            float delivered = _status->current_weight_g - _session_start_weight_g;
+            if (now - _flow_last_ms >= HX711_READ_INTERVAL_MS) {
+                _flow_last_ms = now;
+                _flow.add(now, delivered);
+            }
+            if (delivered + _flow.flow() * GRIND_STOP_PREDICT_S >= effective_target) {
                 onEvent(EVT_TARGET_REACHED);
             }
             break;
